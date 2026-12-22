@@ -190,3 +190,31 @@ const List<CountryInfo> kCountries = [
     ],
   ),
 ];
+
+class TicketMessage {
+  final String sender;
+  final String text;
+  final String time;
+
+  const TicketMessage({
+    required this.sender,
+    required this.text,
+    required this.time,
+  });
+}
+
+class SupportTicket {
+  final String id;
+  final String subject;
+  String status; // 'open', 'in_progress', 'resolved'
+  final String createdAt;
+  final List<TicketMessage> messages;
+
+  SupportTicket({
+    required this.id,
+    required this.subject,
+    required this.status,
+    required this.createdAt,
+    required this.messages,
+  });
+}
