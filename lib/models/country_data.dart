@@ -207,6 +207,9 @@ class SupportTicket {
   final String id;
   final String subject;
   String status; // 'open', 'in_progress', 'resolved'
+  final String priority; // 'high', 'medium', 'low'
+  final String phoneOrRef;
+  final String assignedAgent;
   final String createdAt;
   final List<TicketMessage> messages;
 
@@ -214,6 +217,9 @@ class SupportTicket {
     required this.id,
     required this.subject,
     required this.status,
+    this.priority = 'medium',
+    this.phoneOrRef = '',
+    this.assignedAgent = 'অপেক্ষমাণ',
     required this.createdAt,
     required this.messages,
   });

@@ -75,11 +75,17 @@ class _MainShellState extends State<MainShell> {
     ),
   ];
 
+  String _ticketFilter = 'all';
+  String _ticketQuery = '';
+
   final List<SupportTicket> _tickets = [
     SupportTicket(
       id: 'TKT-201',
       subject: 'GP ৳200 রিচার্জ পেন্ডিং আছে',
       status: 'open',
+      priority: 'high',
+      phoneOrRef: '+8801712345678 / TXN-1003',
+      assignedAgent: 'এজেন্ট তানভীর',
       createdAt: '১০ মিনিট আগে',
       messages: [
         const TicketMessage(
@@ -93,6 +99,9 @@ class _MainShellState extends State<MainShell> {
       id: 'TKT-202',
       subject: 'KYC ভেরিফিকেশন স্ট্যাটাস',
       status: 'resolved',
+      priority: 'low',
+      phoneOrRef: '+60123456789 / U-02',
+      assignedAgent: 'এজেন্ট সাদিয়া',
       createdAt: 'গতকাল',
       messages: [
         const TicketMessage(
@@ -1002,7 +1011,34 @@ class _MainShellState extends State<MainShell> {
     return Colors.orange.shade700;
   }
 
+  String _priorityLabel(String p) {
+    if (p == 'high') return 'জরুরি';
+    if (p == 'low') return 'সাধারণ';
+    return 'মাঝারি';
+  }
+
+  Color _priorityColor(String p) {
+    if (p == 'high') return Colors.red.shade600;
+    if (p == 'low') return AppTheme.textSecondary;
+    return Colors.orange.shade700;
+  }
+
   Widget _buildSupportTab() {
+    final openCount = _tickets.where((t) => t.status == 'open').length;
+    final highCount = _tickets.where((t) => t.priority == 'high' && t.status != 'resolved').length;
+    final resolvedCount = _tickets.where((t) => t.status == 'resolved').length;
+
+    final filtered = _tickets.where((t) {
+      final matchesFilter = _ticketFilter == 'all' || t.status == _ticketFilter;
+      final q = _ticketQuery.trim().toLowerCase();
+      final matchesQuery = q.isEmpty ||
+          t.id.toLowerCase().contains(q) ||
+          t.subject.toLowerCase().contains(q) ||
+          t.phoneOrRef.toLowerCase().contains(q) ||
+          t.assignedAgent.toLowerCase().contains(q);
+      return matchesFilter && matchesQuery;
+    }).toList();
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -1013,11 +1049,11 @@ class _MainShellState extends State<MainShell> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'সাপোর্ট ও টিকিটিং',
+                  'সাপোর্ট ও টিকিট ট্র্যাকিং',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  'যেকোনো রিচার্জ বা KYC সমস্যার জন্য টিকিট করুন',
+                  'টিকিট ID, ফোন বা TXN ID দিয়ে খুঁজুন',
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
               ],
@@ -1035,43 +1071,146 @@ class _MainShellState extends State<MainShell> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        ..._tickets.map((t) {
-          final color = _statusColor(t.status);
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                leading: CircleAvatar(
-                  backgroundColor: color.withOpacity(0.12),
-                  child: Icon(Icons.confirmation_number_outlined, color: color, size: 20),
-                ),
-                title: Text(t.subject, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                subtitle: Text('${t.id} • ${t.createdAt}'),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: color),
-                  ),
-                  child: Text(
-                    _statusLabel(t.status),
-                    style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                onTap: () => _openTicketDetailSheet(t),
+        const SizedBox(height: 14),
+
+        // KPI Counters
+        Row(
+          children: [
+            _ticketKpi('মোট', '${_tickets.length}', AppTheme.primary),
+            const SizedBox(width: 8),
+            _ticketKpi('ওপেন', '$openCount', Colors.orange.shade700),
+            const SizedBox(width: 8),
+            _ticketKpi('জরুরি', '$highCount', Colors.red.shade600),
+            const SizedBox(width: 8),
+            _ticketKpi('সমাধান', '$resolvedCount', AppTheme.success),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Search Bar
+        TextField(
+          onChanged: (v) => setState(() => _ticketQuery = v),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search_rounded),
+            hintText: 'TKT-201, ফোন নম্বর বা TXN ID খুঁজুন...',
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Filter Chips
+        Wrap(
+          spacing: 8,
+          children: [
+            _filterChip('all', 'সব'),
+            _filterChip('open', 'ওপেন'),
+            _filterChip('in_progress', 'প্রসেসিং'),
+            _filterChip('resolved', 'সমাধান'),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        if (filtered.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                'কোনো টিকিট পাওয়া যায়নি।',
+                style: TextStyle(color: AppTheme.textSecondary),
               ),
             ),
-          );
-        }),
+          )
+        else
+          ...filtered.map((t) {
+            final color = _statusColor(t.status);
+            final pColor = _priorityColor(t.priority);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  leading: CircleAvatar(
+                    backgroundColor: color.withOpacity(0.12),
+                    child: Icon(Icons.confirmation_number_outlined, color: color, size: 20),
+                  ),
+                  title: Text(t.subject, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '${t.id} • ${_priorityLabel(t.priority)} • ${t.assignedAgent}\n${t.phoneOrRef.isNotEmpty ? '${t.phoneOrRef} • ' : ''}${t.createdAt}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  isThreeLine: true,
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: color),
+                        ),
+                        child: Text(
+                          _statusLabel(t.status),
+                          style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _priorityLabel(t.priority),
+                        style: TextStyle(color: pColor, fontSize: 10, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  onTap: () => _openTicketDetailSheet(t),
+                ),
+              ),
+            );
+          }),
       ],
+    );
+  }
+
+  Widget _ticketKpi(String label, String count, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: Column(
+          children: [
+            Text(
+              count,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: color),
+            ),
+            Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _filterChip(String key, String label) {
+    final active = _ticketFilter == key;
+    return ChoiceChip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      selected: active,
+      showCheckmark: false,
+      selectedColor: AppTheme.primary.withOpacity(0.12),
+      side: BorderSide(color: active ? AppTheme.primary : AppTheme.border),
+      onSelected: (_) => setState(() => _ticketFilter = key),
     );
   }
 
   void _openNewTicketSheet() {
     final subjectCtrl = TextEditingController();
+    final refCtrl = TextEditingController();
     final msgCtrl = TextEditingController();
+    String priority = 'medium';
 
     showModalBottomSheet(
       context: context,
@@ -1081,66 +1220,95 @@ class _MainShellState extends State<MainShell> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'নতুন সাপোর্ট টিকিট তৈরি করুন',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: subjectCtrl,
-                decoration: const InputDecoration(hintText: 'সমস্যার বিষয় (যেমন: রিচার্জ পেন্ডিং)'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: msgCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(hintText: 'বিস্তারিত লিখুন...'),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    if (subjectCtrl.text.trim().isEmpty || msgCtrl.text.trim().isEmpty) {
-                      return;
-                    }
-                    setState(() {
-                      _tickets.insert(
-                        0,
-                        SupportTicket(
-                          id: 'TKT-${201 + _tickets.length}',
-                          subject: subjectCtrl.text.trim(),
-                          status: 'open',
-                          createdAt: 'এইমাত্র',
-                          messages: [
-                            TicketMessage(
-                              sender: 'আপনি',
-                              text: msgCtrl.text.trim(),
-                              time: 'এইমাত্র',
-                            ),
-                          ],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'নতুন সাপোর্ট টিকিট তৈরি করুন',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: subjectCtrl,
+                    decoration: const InputDecoration(hintText: 'সমস্যার বিষয় (যেমন: রিচার্জ পেন্ডিং)'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: refCtrl,
+                    decoration: const InputDecoration(hintText: 'ফোন নম্বর / TXN ID (ঐচ্ছিক)'),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Text('প্রায়োরিটি: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      const SizedBox(width: 6),
+                      for (final p in ['high', 'medium', 'low'])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(_priorityLabel(p), style: const TextStyle(fontSize: 11)),
+                            selected: priority == p,
+                            showCheckmark: false,
+                            onSelected: (_) => setModalState(() => priority = p),
+                          ),
                         ),
-                      );
-                    });
-                    Navigator.pop(ctx);
-                    _showSnack('সাপোর্ট টিকিট সফলভাবে তৈরি হয়েছে!');
-                  },
-                  child: const Text('টিকিট জমা দিন'),
-                ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: msgCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(hintText: 'বিস্তারিত লিখুন...'),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        if (subjectCtrl.text.trim().isEmpty || msgCtrl.text.trim().isEmpty) {
+                          return;
+                        }
+                        setState(() {
+                          _tickets.insert(
+                            0,
+                            SupportTicket(
+                              id: 'TKT-${201 + _tickets.length}',
+                              subject: subjectCtrl.text.trim(),
+                              status: 'open',
+                              priority: priority,
+                              phoneOrRef: refCtrl.text.trim(),
+                              assignedAgent: 'অপেক্ষমাণ',
+                              createdAt: 'এইমাত্র',
+                              messages: [
+                                TicketMessage(
+                                  sender: 'আপনি',
+                                  text: msgCtrl.text.trim(),
+                                  time: 'এইমাত্র',
+                                ),
+                              ],
+                            ),
+                          );
+                        });
+                        Navigator.pop(ctx);
+                        _showSnack('সাপোর্ট টিকিট সফলভাবে তৈরি হয়েছে!');
+                      },
+                      child: const Text('টিকিট জমা দিন'),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
