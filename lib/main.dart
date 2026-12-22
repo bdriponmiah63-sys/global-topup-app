@@ -38,6 +38,22 @@ class _MainShellState extends State<MainShell> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _amountController = TextEditingController(text: '100');
 
+  String _selectedPayMethod = 'bKash';
+  final TextEditingController _depositAmountController = TextEditingController(text: '25');
+  final TextEditingController _senderController = TextEditingController();
+  final TextEditingController _trxIdController = TextEditingController();
+  final List<DepositRequest> _deposits = [
+    DepositRequest(
+      id: 'DEP-501',
+      method: 'bKash',
+      senderAccount: '+8801712345678',
+      trxId: 'BKH9X21LMP',
+      amountUsd: 50.0,
+      timeLabel: 'গতকাল, 04:20 PM',
+      status: 'verified',
+    ),
+  ];
+
   final List<TransactionRecord> _history = [
     const TransactionRecord(
       id: 'TXN-1002',
@@ -244,6 +260,9 @@ class _MainShellState extends State<MainShell> {
   void dispose() {
     _phoneController.dispose();
     _amountController.dispose();
+    _depositAmountController.dispose();
+    _senderController.dispose();
+    _trxIdController.dispose();
     super.dispose();
   }
 
@@ -724,65 +743,251 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _buildWalletTab() {
-    final methods = ['bKash', 'Nagad', "Touch 'n Go", 'Card / PayNow'];
-    final amounts = [10.0, 25.0, 50.0, 100.0];
-    return Padding(
+    final merchantAccounts = {
+      'bKash': 'মার্চেন্ট নম্বর: +8801700-000000 (Payment / Send Money)',
+      'Nagad': 'মার্চেন্ট নম্বর: +8801800-000000 (Merchant Pay)',
+      "Touch 'n Go": "TNG ID: +6012-000-0000 (GlobalTopUp Sdn Bhd)",
+      'Card / PayNow': 'PayNow UEN: 202600000A (GlobalTopUp SG)',
+    };
+    final quickAmounts = [10, 25, 50, 100];
+
+    return ListView(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'ওয়ালেটে ব্যালেন্স যোগ করুন',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      children: [
+        const Text(
+          'ওয়ালেট ডিপোজিট (ভেরিফিকেশনসহ)',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'টাকা পাঠানোর পর সঠিক তথ্য ও Transaction ID (TrxID) দিয়ে সাবমিট করুন। অ্যাডমিন/সার্ভার যাচাইয়ের পর ব্যালেন্স যুক্ত হবে।',
+          style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+        ),
+        const SizedBox(height: 16),
+
+        // 1. Payment Method
+        const Text(
+          '১. পেমেন্ট মাধ্যম নির্বাচন করুন',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: merchantAccounts.keys.map((method) {
+            final active = method == _selectedPayMethod;
+            return ChoiceChip(
+              label: Text(method),
+              selected: active,
+              showCheckmark: false,
+              selectedColor: AppTheme.primary.withOpacity(0.12),
+              side: BorderSide(color: active ? AppTheme.primary : AppTheme.border),
+              onSelected: (_) => setState(() => _selectedPayMethod = method),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppTheme.primary.withOpacity(0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'ডেমো টেস্টের জন্য যেকোনো পরিমাণ যোগ করুন',
-            style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: methods
-                .map((m) => Chip(
-                      label: Text(m),
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: AppTheme.border),
-                    ))
-                .toList(),
-          ),
-          const SizedBox(height: 20),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 2.3,
-            children: amounts.map((amt) {
-              return OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  side: const BorderSide(color: AppTheme.primary),
-                ),
-                onPressed: () {
-                  setState(() => _walletBalanceUsd += amt);
-                  _showSnack('ওয়ালেটে \$${amt.toStringAsFixed(0)} যোগ করা হয়েছে!');
-                },
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, color: AppTheme.primary, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
                 child: Text(
-                  '+\$${amt.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.primary,
+                  merchantAccounts[_selectedPayMethod] ?? '',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+        // 2. Deposit Amount
+        const Text(
+          '২. ডিপোজিটের পরিমাণ (USD)',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: quickAmounts.map((amt) {
+            final active = _depositAmountController.text.trim() == amt.toString();
+            return GestureDetector(
+              onTap: () => setState(() => _depositAmountController.text = amt.toString()),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: active ? AppTheme.primary : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: active ? AppTheme.primary : AppTheme.border),
+                ),
+                child: Text(
+                  '\$$amt',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: active ? Colors.white : AppTheme.textPrimary,
                   ),
                 ),
-              );
-            }).toList(),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _depositAmountController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            prefixText: '\$ ',
+            hintText: 'কত ডলার ডিপোজিট করেছেন',
           ),
-        ],
-      ),
+        ),
+
+        const SizedBox(height: 14),
+        // 3. Sender Account / Number
+        const Text(
+          '৩. যে নম্বর/অ্যাকাউন্ট থেকে টাকা পাঠিয়েছেন',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _senderController,
+          keyboardType: TextInputType.text,
+          decoration: const InputDecoration(
+            hintText: 'উদাহরণ: +8801712345678 / কার্ড শেষ ৪ ডিজিট',
+          ),
+        ),
+
+        const SizedBox(height: 14),
+        // 4. Transaction ID
+        const Text(
+          '৪. Transaction ID (TrxID)',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _trxIdController,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            hintText: 'উদাহরণ: BKH9X21LMP',
+          ),
+        ),
+
+        const SizedBox(height: 16),
+        ElevatedButton.icon(
+          onPressed: _submitDepositRequest,
+          icon: const Icon(Icons.verified_user_outlined, size: 18),
+          label: const Text('ভেরিফিকেশনের জন্য সাবমিট করুন'),
+        ),
+
+        const SizedBox(height: 24),
+        const Text(
+          'ডিপোজিট রিকোয়েস্ট হিস্ট্রি',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 10),
+        ..._deposits.map((d) {
+          final isVerified = d.status == 'verified';
+          final isRejected = d.status == 'rejected';
+          final color = isVerified
+              ? AppTheme.success
+              : isRejected
+                  ? Colors.red.shade600
+                  : Colors.orange.shade700;
+          final label = isVerified
+              ? 'ভেরিফায়েড'
+              : isRejected
+                  ? 'বাতিল'
+                  : 'পেন্ডিং যাচাই';
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Card(
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                leading: CircleAvatar(
+                  backgroundColor: color.withOpacity(0.12),
+                  child: Icon(
+                    isVerified
+                        ? Icons.check_circle_outline
+                        : Icons.hourglass_top_rounded,
+                    color: color,
+                    size: 20,
+                  ),
+                ),
+                title: Text(
+                  '${d.method} • \$${d.amountUsd.toStringAsFixed(2)}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                subtitle: Text('TrxID: ${d.trxId} • ${d.senderAccount}\n${d.id} • ${d.timeLabel}'),
+                isThreeLine: true,
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: color),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
     );
+  }
+
+  void _submitDepositRequest() {
+    final amt = double.tryParse(_depositAmountController.text.trim()) ?? 0;
+    final sender = _senderController.text.trim();
+    final trxId = _trxIdController.text.trim().toUpperCase();
+
+    if (amt <= 0) {
+      _showSnack('সঠিক ডিপোজিট পরিমাণ লিখুন');
+      return;
+    }
+    if (sender.length < 4) {
+      _showSnack('যে নম্বর/অ্যাকাউন্ট থেকে টাকা পাঠিয়েছেন তা লিখুন');
+      return;
+    }
+    if (trxId.length < 6) {
+      _showSnack('সঠিক Transaction ID (কমপক্ষে ৬ অক্ষর) লিখুন');
+      return;
+    }
+    final duplicate = _deposits.any((d) => d.trxId == trxId);
+    if (duplicate) {
+      _showSnack('এই Transaction ID ইতিমধ্যে জমা দেওয়া হয়েছে!');
+      return;
+    }
+
+    final reqId = 'DEP-${501 + _deposits.length}';
+    setState(() {
+      _deposits.insert(
+        0,
+        DepositRequest(
+          id: reqId,
+          method: _selectedPayMethod,
+          senderAccount: sender,
+          trxId: trxId,
+          amountUsd: amt,
+          timeLabel: 'এইমাত্র',
+          status: 'pending',
+        ),
+      );
+      _senderController.clear();
+      _trxIdController.clear();
+    });
+
+    _showSnack('$reqId জমা হয়েছে! যাচাইয়ের পর \$${amt.toStringAsFixed(2)} ওয়ালেটে যোগ হবে।');
   }
 
   String _statusLabel(String status) {

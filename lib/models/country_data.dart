@@ -218,3 +218,23 @@ class SupportTicket {
     required this.messages,
   });
 }
+
+class DepositRequest {
+  final String id;
+  final String method;
+  final String senderAccount;
+  final String trxId;
+  final double amountUsd;
+  final String timeLabel;
+  String status; // 'pending', 'verified', 'rejected'
+
+  DepositRequest({
+    required this.id,
+    required this.method,
+    required this.senderAccount,
+    required this.trxId,
+    required this.amountUsd,
+    required this.timeLabel,
+    this.status = 'pending',
+  });
+}
